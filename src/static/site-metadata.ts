@@ -17,7 +17,7 @@ const getBasePath = () => {
 const data: ISiteMetadataResult = {
   siteTitle: 'Running Page',
   siteUrl: 'https://yifeigit.github.io/running_page/',
-  logo: `${import.meta.env.BASE_URL}images/running-avatar.jpg`,
+  logo: `${import.meta.env.BASE_URL.replace(/\/+$/, '')}/images/running-avatar.jpg`,
   description: 'Personal running page',
   navLinks: [
     {
