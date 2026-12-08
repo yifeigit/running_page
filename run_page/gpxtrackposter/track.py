@@ -11,7 +11,7 @@ import os
 from collections import namedtuple
 
 import gpxpy as mod_gpxpy
-import lxml
+import lxml.etree
 import polyline
 import s2sphere as s2
 from garmin_fit_sdk import Decoder, Stream
@@ -174,6 +174,8 @@ class Track:
         moving_time = moving_time or elapsed_time
         self.run_id = self.__make_run_id(self.start_time)
         self.average_heartrate = tcx.hr_avg
+        if not self.average_heartrate:
+            self.average_heartrate = self._tcx_lap_average_heart_rate(file_name)
         polyline_container = []
         position_values = [(i.latitude, i.longitude) for i in tcx.trackpoints]
         if not position_values and int(self.length) == 0:
@@ -202,6 +204,33 @@ class Track:
             "elapsed_time": datetime.timedelta(seconds=elapsed_time),
             "average_speed": self.length / moving_time if moving_time else 0,
         }
+
+    @staticmethod
+    def _tcx_lap_average_heart_rate(file_name):
+        """Read standard lap summaries when no point heart rates are available."""
+        parser = lxml.etree.XMLParser(resolve_entities=False, no_network=True)
+        root = lxml.etree.parse(file_name, parser=parser).getroot()
+        activities = root.findall("{*}Activities/{*}Activity")
+        if len(activities) != 1:
+            return None
+        laps = activities[0].findall("{*}Lap")
+        if not laps:
+            return None
+        total_time = 0.0
+        total_beats = 0.0
+        for lap in laps:
+            try:
+                bpm = int(lap.findtext("{*}AverageHeartRateBpm/{*}Value", ""))
+                duration = float(lap.findtext("{*}TotalTimeSeconds", ""))
+            except ValueError:
+                return None
+            if not 1 <= bpm <= 255 or not 0 < duration < float("inf"):
+                return None
+            total_time += duration
+            total_beats += bpm * duration
+        if total_beats == float("inf"):
+            return None
+        return total_beats / total_time
 
     def _calc_moving_time(self, trackpoints, seconds_threshold=10):
         moving_time = 0
